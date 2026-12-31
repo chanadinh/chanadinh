@@ -1,44 +1,144 @@
-"""Rebuild original profile artwork using Python's standard library."""
+"""Rebuild the pixel-art profile banner using Python's standard library.
+
+    python3 scripts/build_assets.py
+
+Everything is drawn on a grid of CELL-sized squares. Edit the glyphs, the
+sprite or the layout at the bottom, then run the script again.
+"""
 from pathlib import Path
-from html import escape
-OUT = Path(__file__).resolve().parents[1] / 'assets'
-OUT.mkdir(exist_ok=True)
-def text(x,y,s,size=16,color='#a8aec6',weight=400,mono=False):
-    font='DejaVu Sans Mono, monospace' if mono else 'DejaVu Sans, Arial, sans-serif'
-    return f'<text x="{x}" y="{y}" font-family="{font}" font-size="{size}" font-weight="{weight}" fill="{color}">{escape(s)}</text>'
-def svg(w,h,body):
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}"><defs>
-<linearGradient id="bg" x2="1" y2="1"><stop stop-color="#101326"/><stop offset="1" stop-color="#181130"/></linearGradient>
-<linearGradient id="accent"><stop stop-color="#c4a7ff"/><stop offset="1" stop-color="#67e8f9"/></linearGradient>
-<pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#c4a7ff" stroke-opacity=".055"/></pattern></defs>
-<rect width="100%" height="100%" rx="18" fill="url(#bg)"/><rect width="100%" height="100%" rx="18" fill="url(#grid)"/>{body}</svg>'''
-hero='''<path d="M0 1H960" stroke="url(#accent)" stroke-width="3"/>
-<circle cx="773" cy="167" r="104" fill="#b69bff" fill-opacity=".035" stroke="#c4a7ff" stroke-opacity=".2"/>
-<ellipse cx="773" cy="167" rx="126" ry="43" transform="rotate(-35 773 167)" fill="none" stroke="#67e8f9" stroke-opacity=".5"/>
-<ellipse cx="773" cy="167" rx="68" ry="105" transform="rotate(-35 773 167)" fill="none" stroke="#c4a7ff" stroke-opacity=".35"/>
-<path d="M699 124l-35 42 35 42M847 124l35 42-35 42M794 109l-40 114" fill="none" stroke="url(#accent)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="670" cy="211" r="5" fill="#67e8f9"/><circle cx="859" cy="83" r="5" fill="#c4a7ff"/>
-<path d="M908 245v14m-7-7h14M633 71v10m-5-5h10" stroke="#c4a7ff" stroke-width="2"/>'''
-hero+=text(48,47,'CHANADINH / DEVELOPER LOG',12,'#c4a7ff',mono=True)
-hero+=text(45,128,"Hey, I'm Chan.",57,'#f4f2ff',700)
-hero+=text(48,171,'AI / ML  ·  FULL-STACK  ·  REVERSE ENGINEERING',13,'#67e8f9',mono=True)
-hero+=text(48,220,'Curious about how it works.',19,'#d6d6e7')
-hero+=text(48,249,'Stubborn enough to build it.',19,'#d6d6e7')
-hero+='<path d="M48 287H912" stroke="#34304a"/>'
-hero+=text(48,315,'FLORIDA, US',11,mono=True)+text(681,315,'CODE / LEARN / REPEAT',11,mono=True)
-(OUT/'header.svg').write_text(svg(960,340,hero))
-projects=[
-('pokemon-x','01 / REVERSE ENGINEERING','Inside Pokémon X',['Reconstructing game logic in portable C.','Tested subsystems + a native asset viewer.'],'C / PYTHON / SDL2','#67e8f9'),
-('portfolio','02 / FULL-STACK','Next.js Portfolio',['A home for projects, built as a product.','Admin dashboard, content, and MongoDB.'],'NEXT.JS / TYPESCRIPT / REACT','#f9b8d2'),
-('medusa','03 / BOTS + APIS','Medusa Bot',['A Discord bot connecting multiple APIs.','A playground for useful integrations.'],'JAVASCRIPT / DISCORD','#a6e3a1')]
-for slug,label,title,lines,stack,accent in projects:
-    body='<rect x="1" y="1" width="466" height="216" rx="17" fill="none" stroke="#37314e"/>'
-    body+=text(24,32,label,10,accent,mono=True)+text(24,79,title,23,'#f4f2ff',700)
-    for i,line in enumerate(lines): body+=text(24,113+i*23,line,13)
-    body+='<path d="M24 159H444" stroke="#34304a"/>'
-    body+=text(24,189,stack,10,accent,mono=True)
-    body+=f'<path d="M420 29h16v16m0-16-19 19" fill="none" stroke="{accent}" stroke-width="2" stroke-linecap="round"/>'
-    (OUT/f'{slug}.svg').write_text(svg(468,218,body))
-footer=text(28,38,'LESS SCROLLING. MORE BUILDING.',12,'#c4a7ff',mono=True)+text(662,38,'THANKS FOR STOPPING BY :)',11,'#67e8f9',mono=True)
-(OUT/'footer.svg').write_text(svg(960,64,footer))
-print(f'Built {len(projects) + 2} SVG assets.')
+
+OUT = Path(__file__).resolve().parents[1] / "assets" / "banner.svg"
+CELL = 4
+COLS, ROWS = 240, 68
+
+YELLOW, ORANGE, INK = "#FBD433", "#ED7818", "#201A15"
+CREAM, WHITE, RED = "#FFF1B0", "#FFFFFF", "#F04A32"
+
+FONT = {
+    "A": ["01110", "11011", "11011", "11111", "11011", "11011", "11011"],
+    "C": ["01111", "11000", "11000", "11000", "11000", "11000", "01111"],
+    "D": ["11110", "11011", "11011", "11011", "11011", "11011", "11110"],
+    "E": ["11111", "11000", "11000", "11110", "11000", "11000", "11111"],
+    "H": ["11011", "11011", "11011", "11111", "11011", "11011", "11011"],
+    "I": ["1111", "0110", "0110", "0110", "0110", "0110", "1111"],
+    "L": ["11000", "11000", "11000", "11000", "11000", "11000", "11111"],
+    "N": ["110011", "111011", "111111", "111111", "110111", "110011", "110011"],
+    "O": ["01110", "11011", "11011", "11011", "11011", "11011", "01110"],
+    "X": ["11011", "11011", "01110", "00100", "01110", "11011", "11011"],
+    " ": ["00"] * 7,
+}
+GRAVE = ["01100", "00110"]  # sits above the A in CHÀO
+
+# K outline, Y gold, O shade, C highlight, W eye glint, R cheek
+NUGGET = [
+    "......KKKKKKKK......",
+    "....KKCCCCYYYYKK....",
+    "...KCCCCYYYYYYYYK...",
+    "..KCCCYYYYYYYYYYOK..",
+    "..KCCYYYYYYYYYYYOK..",
+    ".KCCYYYYYYYYYYYYYOK.",
+    ".KCYYYWKYYYYYWKYYOK.",
+    ".KCYYYKKYYYYYKKYYOK.",
+    "KKYYYYKKYYYYYKKYYOKK",
+    "KYYRRYYYYKKYYYYRROOK",
+    "KKYRRYYYYKKYYYYRROKK",
+    ".KYYYYYYYYYYYYYYOOK.",
+    ".KYYYYYYYYYYYYYOOOK.",
+    "..KOYYYYYYYYYOOOOK..",
+    "...KKOOOOOOOOOOKK...",
+    ".....KKKK..KKKK.....",
+]
+SPRITE_COLORS = {"K": INK, "Y": "#F7C325", "O": ORANGE, "C": CREAM, "W": WHITE, "R": RED}
+
+
+def rect(x, y, w, h, color):
+    return (f'<rect x="{x * CELL:g}" y="{y * CELL:g}" width="{w * CELL:g}" '
+            f'height="{h * CELL:g}" fill="{color}"/>')
+
+
+def bitmap(rows, x, y, scale, color_of):
+    """Draw rows of characters, merging runs of one color into one rect."""
+    out = []
+    for r, row in enumerate(rows):
+        c = 0
+        while c < len(row):
+            end = c
+            while end < len(row) and row[end] == row[c]:
+                end += 1
+            color = color_of(row[c])
+            if color:
+                out.append(rect(x + c * scale, y + r * scale, (end - c) * scale, scale, color))
+            c = end
+    return "".join(out)
+
+
+def width(word, scale):
+    return sum(len(FONT[ch.replace("À", "A")][0]) + 1 for ch in word) * scale - scale
+
+
+def write(word, x, y, scale, color):
+    pick = lambda bit: color if bit == "1" else None
+    out = ""
+    for ch in word:
+        if ch == "À":
+            out += bitmap(GRAVE, x, y - 3 * scale, scale, pick)
+            ch = "A"
+        out += bitmap(FONT[ch], x, y, scale, pick)
+        x += (len(FONT[ch][0]) + 1) * scale
+    return out
+
+
+def bubble(x, y, w, h):
+    """A stepped-corner speech bubble with its tail at the bottom right."""
+    out = rect(x + 2, y, w - 4, h, INK) + rect(x, y + 2, w, h - 4, INK)
+    out += rect(x + w - 20, y + h, 8, 2, INK) + rect(x + w - 16, y + h + 2, 4, 2, INK)
+    out += rect(x + 2, y + 2, w - 4, h - 4, WHITE)
+    return out + rect(x + w - 18, y + h - 2, 4, 2, WHITE)
+
+
+def ground(y):
+    out = rect(0, y, COLS, ROWS - y, INK)
+    # Uneven tufts along the top edge, repeated at a period that hides the seam.
+    for i, tall in enumerate([1, 0, 2, 0, 0, 1, 0, 3, 1, 0, 0, 2, 0, 1, 0] * 4):
+        if tall:
+            out += rect(i * 4, y - tall, 2, tall, INK)
+    return out
+
+
+def build():
+    floor = 60
+    body = rect(0, 0, COLS, ROWS, YELLOW)
+    body += write("CHAN", 14, 9, 3, INK) + write("DINH", 14, 34, 3, INK)
+    body += ground(floor)
+
+    scale = 2
+    nx, ny = 188, floor - len(NUGGET) * scale
+    body += bitmap(NUGGET, nx, ny, scale, SPRITE_COLORS.get)
+    lids = "".join(rect(nx + c * scale, ny + 6 * scale, 2 * scale, 2 * scale, "#F7C325") for c in (6, 13))
+    body += f'<g class="blink">{lids}</g>'
+
+    bx, by, bw, bh = 110, 6, 84, 22
+    body += bubble(bx, by, bw, bh)
+    for name, word in (("en", "HELLO"), ("vi", "XIN CHÀO")):
+        size = 2 if name == "en" else 1.5
+        x = bx + (bw - width(word, size)) / 2
+        y = by + (bh - 7 * size) / 2 + (1.5 if name == "vi" else 0)
+        body += f'<g class="{name}">{write(word, x, y, size, INK)}</g>'
+
+    style = """<style>
+.vi,.blink{opacity:0}
+@media (prefers-reduced-motion:no-preference){
+.en{animation:en 8s step-end infinite}.vi{animation:vi 8s step-end infinite}
+.blink{animation:blink 4s step-end infinite}}
+@keyframes en{0%{opacity:1}50%{opacity:0}}
+@keyframes vi{0%{opacity:0}50%{opacity:1}}
+@keyframes blink{0%{opacity:0}94%{opacity:1}98%{opacity:0}}
+</style>"""
+    w, h = COLS * CELL, ROWS * CELL
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" '
+            f'shape-rendering="crispEdges" role="img"><title>Chan Dinh</title>{style}{body}</svg>\n')
+
+
+if __name__ == "__main__":
+    OUT.write_text(build(), encoding="utf-8")
+    print(f"Wrote {OUT.name} ({OUT.stat().st_size / 1024:.1f} KB)")
